@@ -1,6 +1,6 @@
 # BigNum: A showcase and reference for S7
 
-Written for `S7 0.2.0.`
+Written for `S7 1.0.1.`
 
 ``` r
 pak::pkg_install("VisruthSK/BigNum")
@@ -8,7 +8,7 @@ pak::pkg_install("VisruthSK/BigNum")
 
 ## Overview
 
-***This project is a work in progress, and needs reviews and revisions to check for consistency and such. Some best practices for S7 development (e.g. [documentation](https://github.com/RConsortium/S7/issues/315)) haven't been established yet though.***
+***This project is a work in progress, and needs reviews and revisions to check for consistency and such. Some best practices for S7 development haven't been established yet though.***
 
 What is S7? What is BigNum? Why can't I subtract two `big_num`s?
 
@@ -258,7 +258,9 @@ function(...){
 
 ##### State
 
-You have to use environments to get state in S7 (again, see package)--but I have it on strong authority that a stateful S7 is being thought of. Don't quote me on that.
+~~You have to use environments to get state in S7 (again, see package)--but I have it on strong authority that a stateful S7 is being thought of. Don't quote me on that.~~
+
+As promised, stateful S7 is in! This package's implementation has been greatly simplifed by moving the base class to `class_environment` which is experimental but allows for stateful objects very easily.
 
 ### BigNum
 
