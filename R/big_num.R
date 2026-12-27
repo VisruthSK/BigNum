@@ -10,6 +10,10 @@ readonly <- function(class) {
   )
 }
 
+is_nonnegative_integer <- function(x) {
+  length(x) == 1L && is.finite(x) && x >= 0 && x == floor(x)
+}
+
 # define a stub for the `node` class since a `node`
 # contains a reference (`@nxt`) to another `node`
 node_stub <- new_external_class("BigNum", "node")
@@ -102,14 +106,15 @@ big_num := new_class(
   constructor = function(num_str = "") {
     # store a number backwards internally for maths:
     # 1234 is stored as "4" -> "3" -> "2" -> "1" -> NA
+    num_str <- format(num_str, scientific = FALSE, trim = TRUE)
+    digits <- suppressWarnings(as.integer(strsplit(num_str[1L], "")[[1L]]))
+    if (length(num_str) != 1L || anyNA(digits)) {
+      stop("`num_str` must be a non-negative integer or a string of digits")
+    }
     new_object(
       linked_list(
         lapply(
-          as.integer(
-            rev(
-              strsplit(as.character(num_str), "")[[1L]]
-            )
-          ),
+          rev(digits),
           node
         )
       )
@@ -165,7 +170,7 @@ method(is_even, class_numeric) <- function(x) x %% 2 == 0
 
 #' Append a node
 #'
-#' `append()` is an S7 generic that dispatches on both arguments. Its
+#' `append_node()` is an S7 generic that dispatches on both arguments. Its
 #' `(linked_list, node)` method changes the list in place.
 #'
 #' @param x A `linked_list` to modify.
@@ -174,18 +179,18 @@ method(is_even, class_numeric) <- function(x) x %% 2 == 0
 #' @returns `x`, invisibly.
 #' @examples
 #' x <- linked_list(list(node(1)))
-#' append(x, node(2))
+#' append_node(x, node(2))
 #' print(x)
 #' @export
-append := new_generic(c("x", "values"))
-#' @rdname append
-method(append, list(linked_list, node)) <- function(x, values, ...) {
+append_node := new_generic(c("x", "values"))
+#' @rdname append_node
+method(append_node, list(linked_list, node)) <- function(x, values, ...) {
   .insert_node(x, values, FALSE)
 }
 
 #' Prepend a node
 #'
-#' `append()` is an S7 generic that dispatches on both arguments. Its
+#' `prepend()` is an S7 generic that dispatches on both arguments. Its
 #' `(linked_list, node)` method changes the list in place.
 #'
 #' @param x A `linked_list` to modify.
@@ -259,7 +264,7 @@ add_helper <- function(node1, node2, carry, sum) {
   digit <- node1@VALUE + node2@VALUE + carry
   carry <- digit %/% 10
   digit <- digit %% 10
-  append(sum, node(as.numeric(digit)))
+  append_node(sum, node(as.numeric(digit)))
 
   carry
 }
@@ -298,7 +303,7 @@ method(`+`, list(big_num, big_num)) <- function(e1, e2) {
     node2 <- node2@nxt
   }
   if (carry > 0) {
-    append(sum, node(as.integer(carry)))
+    append_node(sum, node(as.integer(carry)))
   }
 
   sum
@@ -319,7 +324,7 @@ method(`+`, list(class_numeric, big_num)) <- function(e1, e2) {
 #' @noRd
 .remove_leading_zeros <- function(bn) {
   if (is.null(bn@head)) {
-    append(bn, node(0))
+    append_node(bn, node(0))
     return(bn)
   }
 
@@ -417,7 +422,7 @@ method(`*`, list(class_numeric, big_num)) <- function(e1, e2) {
 #' big_num("11") ^ 5
 #' big_num("2") ^ 0
 method(`^`, list(big_num, class_numeric)) <- function(e1, e2) {
-  if (e2 < 0 || is.na(e2) || !is.finite(e2)) {
+  if (!is_nonnegative_integer(e2)) {
     stop("Exponent must be a non-negative integer")
   }
 
@@ -477,9 +482,9 @@ method(`==`, list(big_num, big_num)) <- function(e1, e2) {
 }
 #' @rdname big_num-equality
 method(`==`, list(big_num, class_numeric)) <- function(e1, e2) {
-  e1 == big_num(as.character(e2))
+  is_nonnegative_integer(e2) && e1 == big_num(e2)
 }
 #' @rdname big_num-equality
 method(`==`, list(class_numeric, big_num)) <- function(e1, e2) {
-  big_num(as.character(e1)) == e2
+  is_nonnegative_integer(e1) && big_num(e1) == e2
 }

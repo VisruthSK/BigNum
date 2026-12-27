@@ -60,6 +60,16 @@ test_that("exponentiation works", {
   expect_equal(big_num(11)^20, big_num("672749994932560009201"))
 })
 
+test_that("invalid input is rejected", {
+  expect_error(big_num("12.5"))
+  expect_error(big_num(-12))
+  expect_error(big_num("abc"))
+  expect_error(big_num(2)^1.5)
+  expect_equal(big_num(1e10), big_num("10000000000"))
+  expect_true(big_num("123") == 123)
+  expect_false(big_num("123") == 12.5)
+})
+
 test_that("big_num equality compares numeric values", {
   expect_true(big_num("123") == big_num("123"))
   expect_true(big_num("00123") == big_num("123"))

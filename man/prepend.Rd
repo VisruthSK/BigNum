@@ -21,7 +21,7 @@ prepend(x, values, ...)
 \code{x}, invisibly.
 }
 \description{
-\code{append()} is an S7 generic that dispatches on both arguments. Its
+\code{prepend()} is an S7 generic that dispatches on both arguments. Its
 \verb{(linked_list, node)} method changes the list in place.
 }
 \examples{

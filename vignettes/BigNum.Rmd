@@ -330,7 +330,7 @@ Square <- new_class("Square",
     parent = Rect,
     constructor = function(side) {
         force(side)
-        new_object(Rect, width = side, height = side)
+        new_object(Rect(width = side, height = side))
     }
 )
 ```
@@ -373,7 +373,7 @@ Square <- new_class("Square",
     ),
     constructor = function(side) {
         force(side)
-        new_object(Rect, width = side, height = side)
+        new_object(Rect(width = side, height = side))
     }
 )
 
@@ -442,7 +442,7 @@ Square <- new_class("Square",
     parent = Rect,
     constructor = function(side) {
         force(side)
-        new_object(Rect, width = side, height = side, sides = 4L)
+        new_object(Rect(width = side, height = side))
     }
 )
 ```
