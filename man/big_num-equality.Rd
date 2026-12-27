@@ -32,8 +32,8 @@ A single logical value.
 }
 \description{
 \link[base:Comparison]{base::Comparison} \code{==} methods compare linked lists node by node.
-For \code{big_num}, leading zeros are removed in place before comparing via
-\code{\link[S7:super]{S7::super()}}. Numeric operands are also supported.
+For \code{big_num}, leading zeros are ignored and inputs are not modified.
+Numeric operands are also supported.
 }
 \examples{
 big_num("00123") == big_num("123")

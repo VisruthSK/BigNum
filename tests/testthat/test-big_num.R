@@ -70,6 +70,24 @@ test_that("invalid input is rejected", {
   expect_false(big_num("123") == 12.5)
 })
 
+test_that("addition normalizes without modifying operands", {
+  a <- big_num("001")
+  b <- big_num("002")
+  expect_equal(a + b, big_num("3"))
+  expect_equal(a, big_num("001"))
+  expect_equal(b, big_num("002"))
+  expect_equal(big_num() + big_num(), big_num("0"))
+})
+
+test_that("empty values and equality do not mutate inputs", {
+  expect_true(linked_list() == linked_list())
+  expect_true(is_even(big_num()))
+  a <- big_num("001")
+  expect_true(a == big_num("1"))
+  expect_equal(a, big_num("001"))
+  expect_true(big_num() == big_num("0"))
+})
+
 test_that("big_num equality compares numeric values", {
   expect_true(big_num("123") == big_num("123"))
   expect_true(big_num("00123") == big_num("123"))

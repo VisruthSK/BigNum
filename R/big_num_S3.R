@@ -2,7 +2,6 @@ node_or_na_s3 <- function(value) {
   inherits(value, "big_num_node_s3") || all(is.na(value))
 }
 
-#' @export
 node_s3 <- function(VALUE, nxt = NA) {
   stopifnot(node_or_na_s3(nxt), is.numeric(VALUE), length(VALUE) == 1)
 
@@ -15,7 +14,6 @@ node_s3 <- function(VALUE, nxt = NA) {
   )
 }
 
-#' @export
 linked_list_s3 <- function(num = NULL) {
   force(num)
 
@@ -55,7 +53,6 @@ linked_list_s3 <- function(num = NULL) {
   )
 }
 
-#' @export
 big_num_s3 <- function(num = "") {
   structure(
     linked_list_s3(num),
@@ -63,7 +60,6 @@ big_num_s3 <- function(num = "") {
   )
 }
 
-#' @export
 is_even_s3 <- function(x) {
   UseMethod("is_even_s3")
 }
@@ -72,7 +68,6 @@ is_even_s3.big_num_s3 <- function(x) {
   x$state$head$VALUE %% 2 == 0
 }
 
-#' @export
 bn_append_s3 <- function(x, ll) {
   UseMethod("bn_append_s3")
 }

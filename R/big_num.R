@@ -135,7 +135,9 @@ big_num := new_class(
 #' @export
 is_even := new_generic("x")
 #' @rdname is_even
-method(is_even, big_num) <- function(x) x@head@VALUE %% 2 == 0
+method(is_even, big_num) <- function(x) {
+  is.null(x@head) || x@head@VALUE %% 2 == 0
+}
 #' @rdname is_even
 method(is_even, class_numeric) <- function(x) x %% 2 == 0
 
@@ -235,7 +237,7 @@ method(print, big_num) <- function(x, ...) {
   len <- x@length
 
   if (len == 0) {
-    cat("NA\n")
+    cat("0\n")
     return(invisible(x))
   }
 
@@ -306,7 +308,7 @@ method(`+`, list(big_num, big_num)) <- function(e1, e2) {
     append_node(sum, node(as.integer(carry)))
   }
 
-  sum
+  .remove_leading_zeros(sum)
 }
 #' @rdname big_num-addition
 method(`+`, list(big_num, class_numeric)) <- function(e1, e2) {
@@ -448,8 +450,8 @@ method(`^`, list(big_num, class_numeric)) <- function(e1, e2) {
 #' Compare linked lists and big numbers
 #'
 #' [base::Comparison] `==` methods compare linked lists node by node.
-#' For `big_num`, leading zeros are removed in place before comparing via
-#' [S7::super()]. Numeric operands are also supported.
+#' For `big_num`, leading zeros are ignored and inputs are not modified.
+#' Numeric operands are also supported.
 #'
 #' @param e1,e2 Two `linked_list` objects, two `big_num` objects, or a
 #'   `big_num` and a numeric value.
@@ -466,7 +468,7 @@ method(`==`, list(linked_list, linked_list)) <- function(e1, e2) {
   }
   node1 <- e1@head
   node2 <- e2@head
-  for (i in len:1) {
+  for (i in seq_len(len)) {
     if (node1@VALUE != node2@VALUE) {
       return(FALSE)
     }
@@ -477,8 +479,28 @@ method(`==`, list(linked_list, linked_list)) <- function(e1, e2) {
 }
 #' @rdname big_num-equality
 method(`==`, list(big_num, big_num)) <- function(e1, e2) {
-  super(.remove_leading_zeros(e1), linked_list) ==
-    super(.remove_leading_zeros(e2), linked_list)
+  node1 <- e1@head
+  node2 <- e2@head
+  while (!is.null(node1) && !is.null(node2)) {
+    if (node1@VALUE != node2@VALUE) {
+      return(FALSE)
+    }
+    node1 <- node1@nxt
+    node2 <- node2@nxt
+  }
+  while (!is.null(node1)) {
+    if (node1@VALUE != 0) {
+      return(FALSE)
+    }
+    node1 <- node1@nxt
+  }
+  while (!is.null(node2)) {
+    if (node2@VALUE != 0) {
+      return(FALSE)
+    }
+    node2 <- node2@nxt
+  }
+  TRUE
 }
 #' @rdname big_num-equality
 method(`==`, list(big_num, class_numeric)) <- function(e1, e2) {
