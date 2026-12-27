@@ -1,172 +1,227 @@
-# TODO: pull out latter part of statement and rewrite as `is_node(x)`
-node_or_na <- function(value) S7_inherits(value, node) || is.na(value) # predicate to check if `value` is a `node` or `NA`, pulled out to reduce duplication
-# TODO: change to use unions if possible? `NA | node`?
+#' Read-only S7 property
+#'
+#' @param class An S7 class specification.
+#' @returns An S7 property definition.
+#' @noRd
+readonly <- function(class) {
+  new_property(
+    class = class,
+    getter = function(self, name) prop(self, name)
+  )
+}
 
-node <- new_class("node",
-  package = "BigNum",
+is_nonnegative_integer <- function(x) {
+  length(x) == 1L && is.finite(x) && x >= 0 && x == floor(x)
+}
+
+# define a stub for the `node` class since a `node`
+# contains a reference (`@nxt`) to another `node`
+node_stub <- new_external_class("BigNum", "node")
+#' Linked-list node
+#'
+#' An environment-backed node with a read-only numeric value and a mutable
+#' link to the next node.
+#'
+#' @param VALUE Numeric value to store (read-only).
+#' @param nxt Next `node`, or `NULL`.
+#' @returns A `node` object.
+#' @examples
+#' x <- node(3, node(2))
+#' x@nxt@VALUE
+#' @export
+node := new_class(
+  parent = class_environment,
   properties = list(
-    VALUE = new_property(
-      class_numeric, # TODO: make this a generic?
-      getter = function(self) self@VALUE,
-      setter = NULL
-    ),
-    state = new_property(
-      class_environment,
-      getter = function(self) self@state,
-      setter = NULL
-    ),
-    nxt = new_property(class_any,
-      getter = function(self) {
-        self@state$nxt
-      },
-      setter = function(self, value) {
-        my_env <- self@state
-        my_env$nxt <- value
-
-        self
-      }
-    )
+    VALUE = readonly(class_numeric),
+    nxt = NULL | node_stub
   ),
-  validator = function(self) {
-    if (!node_or_na(self@nxt)) {
-      "@nxt must be a `node` object or `NA`."
-    } else if (!is.numeric(self@VALUE) || length(self@VALUE) != 1) {
-      "@VALUE must be a `numeric` vector of length 1."
-    }
-  },
-  constructor = function(VALUE, nxt = NA) {
-    force(VALUE)
-    force(nxt)
-
-    new_object(S7_object(), VALUE = VALUE, state = rlang::new_environment(list(nxt = nxt)))
+  constructor = function(VALUE, nxt = NULL) {
+    new_object(
+      new.env(parent = emptyenv()),
+      VALUE = VALUE,
+      nxt = nxt
+    )
   }
 )
 
-linked_list <- new_class("linked_list",
-  package = "BigNum",
+#' Mutable linked list
+#'
+#' An environment-backed S7 linked list data structure.
+#'
+#' @param nodes A list of `node` objects in traversal order.
+#' @prop head First node, or `NULL` (read-only).
+#' @prop tail Last node, or `NULL` (read-only).
+#' @prop length Number of nodes (read-only).
+#' @returns A `linked_list` object.
+#' @examples
+#' x <- linked_list(list(node(1), node(2)))
+#' print(x)
+#' @export
+linked_list := new_class(
+  # S7 1.0.0 added experimental support for
+  # environment semantics, which offer a very
+  # nice way to have a mutable struct.
+  parent = class_environment,
   properties = list(
-    head = new_property(
-      node,
-      getter = function(self) self@state$head,
-      setter = function(self, value) {
-        # TODO: kick up to error?
-        warning("@head should not be set manually. Did you mean to use `append_to_start()`?", call. = FALSE)
-
-        my_env <- self@state
-        my_env$head <- value
-
-        self
-      },
-      validator = node_or_na
-    ),
-    tail = new_property(node,
-      getter = function(self) self@state$tail,
-      setter = function(self, value) {
-        warning("@tail should not be set manually", call. = FALSE)
-
-        my_env <- self@state
-        my_env$tail <- value
-
-        self
-      }
-    ),
-    length = new_property(class_integer, getter = function(self) self@state$length, setter = function(self, value) {
-      warning("@length should not be set manually", call. = FALSE)
-      environ <- self@state
-      environ$length <- as.integer(value)
-
-      self
-    }),
-    state = new_property(class_environment, getter = function(self) self@state)
+    head = readonly(NULL | node),
+    tail = readonly(NULL | node),
+    length = readonly(class_integer)
   ),
-  validator = function(self) {
-    if (!node_or_na(self@head)) {
-      "@head must be a `node` object or `NA`."
-    } else if (!node_or_na(self@tail)) {
-      "@tail must be a `node` object or `NA`."
+  constructor = function(nodes = list()) {
+    if (!all(vapply(nodes, S7_inherits, logical(1), class = node))) {
+      stop("All elements must be <node> instances")
     }
-  },
-  constructor = function(num = NULL) {
-    force(num)
+    n <- length(nodes)
 
-    if (is.null(num) || num == "") {
-      return(new_object(S7_object(), state = rlang::new_environment(list(head = NA, tail = NA, length = 0))))
-    }
-
-    extract_digit_to_node <- function(pos) node(as.integer(substring(num, pos, pos))) # TODO: throw error if the char isn't numeric
-
-    len <- nchar(num)
-    nodes <- lapply(len:1, function(i) extract_digit_to_node(i))
-
-    if (len != 1) {
-      for (i in (len - 1):1) {
+    if (n > 1) {
+      for (i in seq_len(n - 1)) {
         nodes[[i]]@nxt <- nodes[[i + 1]]
       }
     }
 
-    state <- rlang::new_environment(list(
-      head = nodes[[1]],
-      tail = nodes[[len]],
-      length = len
-    ))
-
-    new_object(S7_object(), state = state)
+    new_object(
+      new.env(parent = emptyenv()),
+      head = if (n) nodes[[1]] else NULL,
+      tail = if (n) nodes[[n]] else NULL,
+      length = n
+    )
   }
 )
 
-big_num <- new_class("big_num",
+#' Arbitrary-precision non-negative integer
+#'
+#' A `linked_list` subclass with the least significant digit first:
+#' `123` is stored as `3 -> 2 -> 1`.
+#'
+#' @param num_str Decimal digits as a string or numeric value.
+#' @returns A `big_num` object.
+#' @examples
+#' x <- big_num("1234")
+#' print(x)
+#' @export
+big_num := new_class(
+  # a `big_num` object is also a `linked_list` object
+  # which means it has all the same properties and methods
   parent = linked_list,
-  package = "BigNum",
-  constructor = function(num = "") {
-    if (!is.character(num)) warning("Use strings to make big_nums.", call. = FALSE)
-    new_object(linked_list(num))
+  constructor = function(num_str = "") {
+    # store a number backwards internally for maths:
+    # 1234 is stored as "4" -> "3" -> "2" -> "1" -> NA
+    num_str <- format(num_str, scientific = FALSE, trim = TRUE)
+    digits <- suppressWarnings(as.integer(strsplit(num_str[1L], "")[[1L]]))
+    if (length(num_str) != 1L || anyNA(digits)) {
+      stop("`num_str` must be a non-negative integer or a string of digits")
+    }
+    new_object(
+      linked_list(
+        lapply(
+          rev(digits),
+          node
+        )
+      )
+    )
   }
 )
 
-is_even <- new_generic("is_even", c("x"))
-method(is_even, big_num) <- function(x) x@head@VALUE %% 2 == 0
-
-# TODO: rewrite to be external generic? `base::append()`
-bn_append <- new_generic("bn_append", c("x", "ll"))
-method(bn_append, list(node, linked_list)) <- function(x, ll) {
-  suppressWarnings({
-    if (!S7_inherits(ll@head)) {
-      ll@head <- x
-      ll@tail <- x
-    } else {
-      ll@tail@nxt <- x
-      ll@tail <- x
-    }
-    ll@length <- ll@length + 1
-  })
-
-  invisible(ll)
+#' Test whether a big number is even
+#'
+#' `is_even()` is an S7 generic to check if a number is even.
+#'
+#' @param x An object to test.
+#' @param ... Arguments passed to methods.
+#' @returns `TRUE` if even; otherwise `FALSE`.
+#' @examples
+#' is_even(big_num("102"))
+#' is_even(big_num("103"))
+#' @export
+is_even := new_generic("x")
+#' @rdname is_even
+method(is_even, big_num) <- function(x) {
+  is.null(x@head) || x@head@VALUE %% 2 == 0
 }
-method(bn_append, list(class_numeric, linked_list)) <- function(x, ll) {
-  stopifnot(x < 10 && x >= 0)
-  bn_append(node(x), ll)
+#' @rdname is_even
+method(is_even, class_numeric) <- function(x) x %% 2 == 0
+
+#' Insert a node in place
+#'
+#' @param x A `linked_list` to modify.
+#' @param values A `node` to insert.
+#' @param at_start Whether to prepend rather than append.
+#' @returns `x`, invisibly.
+#' @noRd
+.insert_node <- function(x, values, at_start) {
+  if (!is.null(values@nxt) || identical(values, x@tail)) {
+    stop("Node is already linked")
+  }
+
+  if (is.null(x@head)) {
+    attr(x, "head") <- values
+    attr(x, "tail") <- values
+  } else if (at_start) {
+    values@nxt <- x@head
+    attr(x, "head") <- values
+  } else {
+    tail <- x@tail
+    tail@nxt <- values
+    attr(x, "tail") <- values
+  }
+
+  attr(x, "length") <- x@length + 1L
+
+  invisible(x)
 }
 
-append_to_start <- new_generic("append_to_start", c("x", "ll"))
-method(append_to_start, list(node, linked_list)) <- function(x, ll) {
-  suppressWarnings({
-    if (!S7_inherits(ll@head)) {
-      ll@head <- x
-      ll@tail <- x
-    } else {
-      x@nxt <- ll@head
-      ll@head <- x
-    }
-    ll@length <- ll@length + 1
-  })
-
-  invisible(ll)
+#' Append a node
+#'
+#' `append_node()` is an S7 generic that dispatches on both arguments. Its
+#' `(linked_list, node)` method changes the list in place.
+#'
+#' @param x A `linked_list` to modify.
+#' @param values A `node` to append.
+#' @param ... Arguments passed to methods.
+#' @returns `x`, invisibly.
+#' @examples
+#' x <- linked_list(list(node(1)))
+#' append_node(x, node(2))
+#' print(x)
+#' @export
+append_node := new_generic(c("x", "values"))
+#' @rdname append_node
+method(append_node, list(linked_list, node)) <- function(x, values, ...) {
+  .insert_node(x, values, FALSE)
 }
-method(append_to_start, list(class_numeric, linked_list)) <- function(x, ll) {
-  stopifnot(x < 10 && x >= 0)
-  append_to_start(node(x), ll)
+
+#' Prepend a node
+#'
+#' `prepend()` is an S7 generic that dispatches on both arguments. Its
+#' `(linked_list, node)` method changes the list in place.
+#'
+#' @param x A `linked_list` to modify.
+#' @param values A `node` to prepend.
+#' @param ... Arguments passed to methods.
+#' @returns `x`, invisibly.
+#' @examples
+#' x <- linked_list(list(node(2)))
+#' prepend(x, node(1))
+#' print(x)
+#' @export
+prepend := new_generic(c("x", "values"))
+#' @rdname prepend
+method(prepend, list(linked_list, node)) <- function(x, values, ...) {
+  .insert_node(x, values, TRUE)
 }
 
+#' Print linked lists and big numbers
+#'
+#' The [base::print()] methods display linked lists in traversal order,
+#' ending in `NA`, and `big_num` objects in decimal order.
+#'
+#' @param x A `linked_list` or `big_num`.
+#' @param ... Unused.
+#' @returns `x`, invisibly.
+#' @rdname big_num-print
+#' @examples
+#' print(linked_list(list(node(1), node(2))))
+#' print(big_num("1234"))
 method(print, linked_list) <- function(x, ...) {
   current <- x@head
   while (S7_inherits(current)) {
@@ -177,11 +232,12 @@ method(print, linked_list) <- function(x, ...) {
 
   invisible(x)
 }
+#' @rdname big_num-print
 method(print, big_num) <- function(x, ...) {
   len <- x@length
 
   if (len == 0) {
-    cat("NA\n")
+    cat("0\n")
     return(invisible(x))
   }
 
@@ -199,128 +255,153 @@ method(print, big_num) <- function(x, ...) {
   invisible(x)
 }
 
-add_helper <- function(node1, node2, carry, sum) {
-  digit <- node1@VALUE + node2@VALUE + carry
-  carry <- digit %/% 10
-  digit <- digit %% 10
-  bn_append(digit, sum)
-
-  carry
-}
+# S7 supports multiple dispatch, so here we define addition
+# for a, b when both are `big_num` objects, or only one is.
+#' Add big numbers
+#'
+#' [base::Arithmetic] `+` methods support two `big_num` objects or one
+#' `big_num` and one numeric operand, in either order.
+#'
+#' @param e1,e2 Two `big_num` objects, or a `big_num` and a numeric value.
+#' @returns A new `big_num` containing the sum.
+#' @rdname big_num-addition
+#' @examples
+#' big_num("999") + big_num("1")
+#' big_num("100") + 23
+#' 23 + big_num("100")
 method(`+`, list(big_num, big_num)) <- function(e1, e2) {
-  sum <- big_num()
+  n <- max(e1@length, e2@length)
+  digits <- numeric(n + 1L)
   node1 <- e1@head
   node2 <- e2@head
   carry <- 0
 
-  while (S7_inherits(node1) && S7_inherits(node2)) {
-    carry <- add_helper(node1, node2, carry, sum)
-    node1 <- node1@nxt
-    node2 <- node2@nxt
+  for (i in seq_len(n)) {
+    digit <- carry
+    if (!is.null(node1)) {
+      digit <- digit + node1@VALUE
+      node1 <- node1@nxt
+    }
+    if (!is.null(node2)) {
+      digit <- digit + node2@VALUE
+      node2 <- node2@nxt
+    }
+    carry <- digit %/% 10
+    digits[i] <- digit %% 10
   }
-  while (S7_inherits(node1)) {
-    carry <- add_helper(node1, node(0), carry, sum)
-    node1 <- node1@nxt
-  }
-  while (S7_inherits(node2)) {
-    carry <- add_helper(node2, node(0), carry, sum)
-    node2 <- node2@nxt
-  }
-  if (carry > 0) {
-    bn_append(carry, sum)
-  }
+  digits[n + 1L] <- carry
 
-  sum
+  last <- max(which(digits != 0), 1L)
+  big_num(paste0(rev(digits[seq_len(last)]), collapse = ""))
 }
+#' @rdname big_num-addition
 method(`+`, list(big_num, class_numeric)) <- function(e1, e2) {
   e1 + big_num(e2)
 }
+#' @rdname big_num-addition
 method(`+`, list(class_numeric, big_num)) <- function(e1, e2) {
   big_num(e1) + e2
 }
 
-# function to remove tail zeros from a `big_num`
-remove_leading_zeros <- function(bn) {
-  if (bn@length <= 1) {
-    return(bn)
-  }
-
-  current <- bn@head
-  last_nonzero <- NA
-  final_length <- 0
-
-  while (S7_inherits(current)) {
-    if (current@VALUE != 0) {
-      last_nonzero <- current
-      final_length <- bn@length
-    } else {
-      final_length <- final_length - 1
-    }
-    current <- current@nxt
-  }
-
-  if (!S7_inherits(last_nonzero)) {
-    suppressWarnings({
-      bn@head@nxt <- NA
-      bn@tail <- bn@head
-      bn@length <- 1
-    })
-
-    return(invisible(bn))
-  }
-
-  last_nonzero@nxt <- NA
-  suppressWarnings({
-    bn@tail <- last_nonzero
-    bn@length <- final_length
-  })
-
-  invisible(bn)
-}
-
+#' Multiply big numbers
+#'
+#' [base::Arithmetic] `*` methods support two `big_num` objects or one
+#' `big_num` and one numeric operand, in either order.
+#'
+#' @param e1,e2 Two `big_num` objects, or a `big_num` and a numeric value.
+#' @returns A new `big_num` containing the product.
+#' @rdname big_num-multiplication
+#' @examples
+#' big_num("148") * big_num("997")
+#' big_num("12") * 3
+#' 3 * big_num("12")
 method(`*`, list(big_num, big_num)) <- function(e1, e2) {
-  product <- big_num(0)
+  product <- big_num("0")
   node2 <- e2@head
   shift2 <- 0
-  while (S7_inherits(node2)) {
+
+  while (!is.null(node2)) {
     node1 <- e1@head
     shift1 <- 0
-    while (S7_inherits(node1)) {
-      temp <- big_num(node1@VALUE * node2@VALUE)
-      replicate(shift1 + shift2, append_to_start(0, temp))
+
+    while (!is.null(node1)) {
+      digit_product <- node1@VALUE * node2@VALUE
+      temp <- big_num(as.character(digit_product))
+
+      for (i in seq_len(shift1 + shift2)) {
+        prepend(temp, node(0))
+      }
+
       product <- product + temp
+
       node1 <- node1@nxt
       shift1 <- shift1 + 1
     }
+
     node2 <- node2@nxt
     shift2 <- shift2 + 1
   }
 
-  remove_leading_zeros(product)
+  product
 }
+#' @rdname big_num-multiplication
 method(`*`, list(big_num, class_numeric)) <- function(e1, e2) {
   e1 * big_num(e2)
 }
+#' @rdname big_num-multiplication
 method(`*`, list(class_numeric, big_num)) <- function(e1, e2) {
   big_num(e1) * e2
 }
 
+#' Raise a big number to a power
+#'
+#' The [base::Arithmetic] `^` method uses exponentiation by squaring.
+#'
+#' @param e1 A `big_num` base.
+#' @param e2 A non-negative integer-valued numeric exponent.
+#' @returns A new `big_num`.
+#' @rdname big_num-exponentiation
+#' @examples
+#' big_num("11") ^ 5
+#' big_num("2") ^ 0
 method(`^`, list(big_num, class_numeric)) <- function(e1, e2) {
-  if (e2 == 0) {
-    return(big_num(1))
-  } else if (e2 == 1) {
-    return(e1)
-  } else if (e2 == 2) {
-    return(e1 * e1)
-  } else {
-    if (e2 %% 2 == 1) {
-      return((e1^2)^(e2 %/% 2))
-    } else {
-      return((e1^2)^(e2 %/% 2) * e1)
+  if (!is_nonnegative_integer(e2)) {
+    stop("Exponent must be a non-negative integer")
+  }
+
+  result <- big_num("1")
+  base <- e1
+  n <- e2
+
+  while (n > 0) {
+    if (n %% 2 == 1) {
+      result <- result * base
+    }
+
+    n <- n %/% 2
+
+    if (n > 0) {
+      base <- base * base
     }
   }
+
+  result
 }
 
+#' Compare linked lists and big numbers
+#'
+#' [base::Comparison] `==` methods compare linked lists node by node.
+#' For `big_num`, leading zeros are ignored and inputs are not modified.
+#' Numeric operands are also supported.
+#'
+#' @param e1,e2 Two `linked_list` objects, two `big_num` objects, or a
+#'   `big_num` and a numeric value.
+#' @returns A single logical value.
+#' @rdname big_num-equality
+#' @examples
+#' big_num("00123") == big_num("123")
+#' big_num("123") == 123
+#' big_num("123") == big_num("124")
 method(`==`, list(linked_list, linked_list)) <- function(e1, e2) {
   len <- e1@length
   if (len != e2@length) {
@@ -328,7 +409,7 @@ method(`==`, list(linked_list, linked_list)) <- function(e1, e2) {
   }
   node1 <- e1@head
   node2 <- e2@head
-  for (i in len:1) {
+  for (i in seq_len(len)) {
     if (node1@VALUE != node2@VALUE) {
       return(FALSE)
     }
@@ -337,10 +418,36 @@ method(`==`, list(linked_list, linked_list)) <- function(e1, e2) {
   }
   TRUE
 }
-
-method(`==`, list(big_num, class_numeric)) <- function(e1, e2) {
-  e1 == big_num(e2)
+#' @rdname big_num-equality
+method(`==`, list(big_num, big_num)) <- function(e1, e2) {
+  node1 <- e1@head
+  node2 <- e2@head
+  while (!is.null(node1) && !is.null(node2)) {
+    if (node1@VALUE != node2@VALUE) {
+      return(FALSE)
+    }
+    node1 <- node1@nxt
+    node2 <- node2@nxt
+  }
+  while (!is.null(node1)) {
+    if (node1@VALUE != 0) {
+      return(FALSE)
+    }
+    node1 <- node1@nxt
+  }
+  while (!is.null(node2)) {
+    if (node2@VALUE != 0) {
+      return(FALSE)
+    }
+    node2 <- node2@nxt
+  }
+  TRUE
 }
+#' @rdname big_num-equality
+method(`==`, list(big_num, class_numeric)) <- function(e1, e2) {
+  is_nonnegative_integer(e2) && e1 == big_num(e2)
+}
+#' @rdname big_num-equality
 method(`==`, list(class_numeric, big_num)) <- function(e1, e2) {
-  big_num(e1) == e2
+  is_nonnegative_integer(e1) && big_num(e1) == e2
 }
