@@ -255,22 +255,6 @@ method(print, big_num) <- function(x, ...) {
   invisible(x)
 }
 
-#' Add one digit column
-#'
-#' @param node1,node2 Nodes containing digits to add.
-#' @param carry Incoming carry.
-#' @param sum A `big_num` accumulator, modified in place.
-#' @returns Outgoing carry.
-#' @noRd
-add_helper <- function(node1, node2, carry, sum) {
-  digit <- node1@VALUE + node2@VALUE + carry
-  carry <- digit %/% 10
-  digit <- digit %% 10
-  append_node(sum, node(as.numeric(digit)))
-
-  carry
-}
-
 # S7 supports multiple dispatch, so here we define addition
 # for a, b when both are `big_num` objects, or only one is.
 #' Add big numbers
@@ -286,29 +270,29 @@ add_helper <- function(node1, node2, carry, sum) {
 #' big_num("100") + 23
 #' 23 + big_num("100")
 method(`+`, list(big_num, big_num)) <- function(e1, e2) {
-  sum <- big_num()
+  n <- max(e1@length, e2@length)
+  digits <- numeric(n + 1L)
   node1 <- e1@head
   node2 <- e2@head
   carry <- 0
 
-  while (S7_inherits(node1) && S7_inherits(node2)) {
-    carry <- add_helper(node1, node2, carry, sum)
-    node1 <- node1@nxt
-    node2 <- node2@nxt
+  for (i in seq_len(n)) {
+    digit <- carry
+    if (!is.null(node1)) {
+      digit <- digit + node1@VALUE
+      node1 <- node1@nxt
+    }
+    if (!is.null(node2)) {
+      digit <- digit + node2@VALUE
+      node2 <- node2@nxt
+    }
+    carry <- digit %/% 10
+    digits[i] <- digit %% 10
   }
-  while (S7_inherits(node1)) {
-    carry <- add_helper(node1, node(0), carry, sum)
-    node1 <- node1@nxt
-  }
-  while (S7_inherits(node2)) {
-    carry <- add_helper(node2, node(0), carry, sum)
-    node2 <- node2@nxt
-  }
-  if (carry > 0) {
-    append_node(sum, node(as.integer(carry)))
-  }
+  digits[n + 1L] <- carry
 
-  .remove_leading_zeros(sum)
+  last <- max(which(digits != 0), 1L)
+  big_num(paste0(rev(digits[seq_len(last)]), collapse = ""))
 }
 #' @rdname big_num-addition
 method(`+`, list(big_num, class_numeric)) <- function(e1, e2) {
@@ -317,49 +301,6 @@ method(`+`, list(big_num, class_numeric)) <- function(e1, e2) {
 #' @rdname big_num-addition
 method(`+`, list(class_numeric, big_num)) <- function(e1, e2) {
   big_num(e1) + e2
-}
-
-#' Remove leading zeros in place
-#'
-#' @param bn A `big_num` to normalize.
-#' @returns `bn`, modified in place.
-#' @noRd
-.remove_leading_zeros <- function(bn) {
-  if (is.null(bn@head)) {
-    append_node(bn, node(0))
-    return(bn)
-  }
-
-  current <- bn@head
-  last_nonzero <- NULL
-  last_index <- 0L
-  index <- 0L
-
-  while (!is.null(current)) {
-    index <- index + 1L
-
-    if (current@VALUE != 0) {
-      last_nonzero <- current
-      last_index <- index
-    }
-
-    current <- current@nxt
-  }
-
-  if (is.null(last_nonzero)) {
-    first <- bn@head
-    first@nxt <- NULL
-
-    attr(bn, "tail") <- first
-    attr(bn, "length") <- 1L
-  } else {
-    last_nonzero@nxt <- NULL
-
-    attr(bn, "tail") <- last_nonzero
-    attr(bn, "length") <- last_index
-  }
-
-  bn
 }
 
 #' Multiply big numbers
@@ -401,7 +342,7 @@ method(`*`, list(big_num, big_num)) <- function(e1, e2) {
     shift2 <- shift2 + 1
   }
 
-  .remove_leading_zeros(product)
+  product
 }
 #' @rdname big_num-multiplication
 method(`*`, list(big_num, class_numeric)) <- function(e1, e2) {
